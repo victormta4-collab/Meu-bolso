@@ -20,3 +20,15 @@ self.addEventListener('fetch', function (e) {
     return r;
   }).catch(function () { return caches.match(e.request, { ignoreSearch: true }).then(function(r){return r||Response.error();}); }));
 });
+/* aviso de gasto enviado pelo servidor da casa */
+self.addEventListener('push', function (e) {
+  var d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) {}
+  e.waitUntil(self.registration.showNotification(d.t || 'Meu Bolso', { body: d.b || 'Novo gasto registrado', icon: 'icon-192.png' }));
+});
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(function (l) {
+    return l.length ? l[0].focus() : self.clients.openWindow('./');
+  }));
+});
