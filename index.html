@@ -1218,7 +1218,7 @@ function openTx(id,presetKind,pre){
     '<button data-act="kind" data-k="in" class="'+(TF.kind==='in'?'on':'')+'">Receita</button>'+
     '<button data-act="kind" data-k="move" class="'+(TF.kind==='move'?'on':'')+'">Transferir</button>'+
   '</div>';
-  html+='<label class="fld"><span>Valor</span><input id="txAmount" type="text" inputmode="decimal" placeholder="0,00" value="'+esc(amount)+'" autocomplete="off"></label>';
+  html+='<label class="fld"><span id="txAmountL">Valor</span><input id="txAmount" type="text" inputmode="decimal" placeholder="0,00" value="'+esc(amount)+'" autocomplete="off"></label>';
   /* uma vez só ou parcelado: vale para qualquer carteira */
   var editInst=!!(t&&t.grp);
   TF.inst=editInst;TF.parc=!!(pre&&pre.parts>1);
@@ -1252,10 +1252,9 @@ function updateParcHint(){
   var amt=parseMoney(amtEl?amtEl.value:0);
   if(!(TF&&TF.parc)){el.textContent='Entra inteira em '+MONTHS_FULL[dateObj(dateEl&&dateEl.value?dateEl.value:iso(new Date())).getMonth()]+'.';return;}
   if(n<2){el.textContent='Escolha de 2 a 48 parcelas.';return;}
-  if(!(amt>0)){el.textContent=n+' parcelas. Digite o valor total para ver quanto fica cada uma.';return;}
-  var sp=splitParts(amt,n);
+  if(!(amt>0)){el.textContent=n+' parcelas. Digite o valor de cada uma para ver o total.';return;}
   var d0=(dateEl&&dateEl.value)?dateEl.value:iso(new Date());
-  el.textContent=n+'x de '+BRL(sp.base)+(sp.first>sp.base?' (1ª de '+BRL(sp.first)+')':'')+' · 1ª em '+dpt(d0)+', última em '+dpt(addMonthsClamped(d0,n-1))+'. Total '+BRL(amt)+'.';
+  el.textContent=n+'x de '+BRL(amt)+' · 1ª em '+dpt(d0)+', última em '+dpt(addMonthsClamped(d0,n-1))+'. Total da compra: '+BRL(r2(amt*n))+'.';
 }
 function syncTxForm(){
   var k=TF?TF.kind:'out';
@@ -1264,6 +1263,7 @@ function syncTxForm(){
   if(toWrap)toWrap.hidden=(k!=='move');
   if(pWrap)pWrap.hidden=!(k==='out'&&TF&&(TF.inst||!TF.id));
   var pBox=document.getElementById('txParcBox');if(pBox)pBox.hidden=!TF.parc;
+  var vL=document.getElementById('txAmountL');if(vL)vL.textContent=(k==='out'&&TF.parc)?'Valor de cada parcela':'Valor';
   Array.prototype.forEach.call(document.querySelectorAll('[data-act="payMode"]'),function(b){b.className=((b.dataset.m==='n')===TF.parc)?'on':'';});
   updateParcHint();
   var inp=document.getElementById('txParc');
@@ -1448,14 +1448,13 @@ document.addEventListener('click',function(e){
       if(parts<2||parts>48){toast('Escolha de 2 a 48 parcelas');return;}
     }
     if(parts>1){
-      var grp=uid(),sp2=splitParts(f.amount,parts);
-      if(!(sp2.base>0)){toast('Valor pequeno demais para '+parts+' parcelas');return;}
+      var grp=uid(); /* o valor digitado é o de cada parcela */
       for(var i=0;i<parts;i++){
-        S.txs.push({by:myId(),id:uid(),kind:'out',cat:TF.cat,amount:i===0?sp2.first:sp2.base,
+        S.txs.push({by:myId(),id:uid(),kind:'out',cat:TF.cat,amount:f.amount,
           date:addMonthsClamped(f.date,i),desc:f.desc,wallet:f.wallet,to:'',grp:grp,part:i+1,of:parts,cr:Date.now()+i});
       }
       save();closeSheet();render();
-      toast('Compra parcelada em '+parts+'x de '+BRL(sp2.base)+' ✓');
+      toast('Compra parcelada em '+parts+'x de '+BRL(f.amount)+' ✓');
       return;
     }
     if(TF.id){
