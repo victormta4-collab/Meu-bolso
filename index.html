@@ -233,7 +233,7 @@ var CATS=[
  {id:'extra',n:'Renda extra',e:'💡',c:'#4ea3ff',k:'in'},
  {id:'invest',n:'Investimentos',e:'📈',c:'#b98bff',k:'in'},
  {id:'presente',n:'Presentes',e:'🎁',c:'#ffc857',k:'in'},
- {id:'in_outros',n:'Outras receitas',e:'✨',c:'#8aa0b1',k:'in'}
+ {id:'in_outros',n:'Outras entradas',e:'✨',c:'#8aa0b1',k:'in'}
 ];
 var CAT={}; CATS.forEach(function(c){CAT[c.id]=c;});
 var WALLET_TYPES={dinheiro:'Dinheiro',banco:'Banco / conta',cartao:'Cartão'};
@@ -735,7 +735,7 @@ function vHome(){
   if(storeFail)out+='<div class="banner"><span>Este navegador não está deixando salvar. O que você registrar será perdido ao fechar; faça um backup em Mais.</span></div>';
 
   out+='<div class="stats three">'+
-    '<div class="stat"><p>Receitas</p><b class="pos">'+BRL(inc)+'</b></div>'+
+    '<div class="stat"><p>Entradas</p><b class="pos">'+BRL(inc)+'</b></div>'+
     '<div class="stat"><p>Despesas</p><b class="neg">'+BRL(exp)+'</b></div>'+
     '<div class="stat"><p>Sobra</p><b class="'+(inc-exp>=0?'pos':'neg')+'">'+BRL(inc-exp)+'</b></div>'+
   '</div>';
@@ -743,7 +743,7 @@ function vHome(){
   if(S.demo){out+='<div class="banner"><span>Você está vendo dados de exemplo</span><button data-act="clearDemo">Começar do zero</button></div>';}
 
   if(!S.txs.length){
-    out+='<div class="empty"><b>Bora começar 👋</b>Toque no botão <b style="display:inline">+</b> no rodapé para registrar sua primeira despesa ou receita.</div>';
+    out+='<div class="empty"><b>Bora começar 👋</b>Toque no botão <b style="display:inline">+</b> no rodapé para registrar sua primeira despesa ou entrada.</div>';
   }
 
   if(REG.profiles.length>1){
@@ -821,7 +821,7 @@ function vTxs(){
   out+='<div class="filters">'+
     '<button class="chip '+(txFilter==='all'?'on':'')+'" data-act="filter" data-f="all">Tudo</button>'+
     '<button class="chip '+(txFilter==='out'?'on':'')+'" data-act="filter" data-f="out">Despesas</button>'+
-    '<button class="chip '+(txFilter==='in'?'on':'')+'" data-act="filter" data-f="in">Receitas</button>'+
+    '<button class="chip '+(txFilter==='in'?'on':'')+'" data-act="filter" data-f="in">Entradas</button>'+
     '<button class="chip '+(txFilter==='move'?'on':'')+'" data-act="filter" data-f="move">Transferências</button>'+
   '</div>';
   if(REG.profiles.length>1){
@@ -903,7 +903,7 @@ function vWallets(){
   });
   out+='</div>';
   out+='<button class="btn full" data-act="newWallet">+ Nova carteira</button>';
-  out+='<p class="hint">O saldo de cada carteira é o saldo inicial + receitas − despesas, mais as transferências recebidas e menos as enviadas. Conta até o fim deste mês: parcelas futuras ainda não entram.</p>';
+  out+='<p class="hint">O saldo de cada carteira é o saldo inicial + entradas − despesas, mais as transferências recebidas e menos as enviadas. Conta até o fim deste mês: parcelas futuras ainda não entram.</p>';
   return out;
 }
 
@@ -993,7 +993,7 @@ function vReports(){
   var out='<div class="subhead"><button class="back" data-act="back" aria-label="Voltar">‹</button><h2>Relatórios</h2>'+monthNav()+'</div>';
 
   out+='<div class="stats three">'+
-    '<div class="stat"><p>Receitas</p><b class="pos">'+BRL(inc)+'</b></div>'+
+    '<div class="stat"><p>Entradas</p><b class="pos">'+BRL(inc)+'</b></div>'+
     '<div class="stat"><p>Despesas</p><b class="neg">'+BRL(exp)+'</b></div>'+
     '<div class="stat"><p>Sobra</p><b class="'+(inc-exp>=0?'pos':'neg')+'">'+BRL(inc-exp)+'</b></div>'+
   '</div>';
@@ -1006,7 +1006,7 @@ function vReports(){
     return {m:m,inc:sum(tm.filter(function(x){return x.kind==='in';})),exp:sum(tm.filter(function(x){return x.kind==='out';}))};
   });
   var max=Math.max.apply(null,data.map(function(d){return Math.max(d.inc,d.exp);}).concat([1]));
-  out+='<div class="card"><div class="card-h"><h2>Últimos 6 meses</h2><span class="tag"><b style="color:#28d7a5">■</b> receita <b style="color:#ff6b6b">■</b> despesa</span></div><div class="chart">';
+  out+='<div class="card"><div class="card-h"><h2>Últimos 6 meses</h2><span class="tag"><b style="color:#28d7a5">■</b> entrada <b style="color:#ff6b6b">■</b> despesa</span></div><div class="chart">';
   data.forEach(function(d){
     out+='<div class="col"><div class="bars">'+
       '<i style="height:'+Math.max(d.inc/max*100,1.5)+'%;background:linear-gradient(180deg,#33e3ae,#12936f)"></i>'+
@@ -1036,7 +1036,7 @@ function vReports(){
     out+='<div class="empty"><b>Sem despesas neste mês</b>Registre gastos para ver os relatórios.</div>';
   }
 
-  /* saldo acumulado por mês (saldo inicial das carteiras + receitas − despesas) */
+  /* saldo acumulado por mês (saldo inicial das carteiras + entradas − despesas) */
   var initSum=S.wallets.reduce(function(a,w){return a+Number(w.init||0);},0);
   /* parte de tudo o que veio antes da janela de 6 meses */
   var acc2=S.txs.reduce(function(a,x){return mkey(x.date)<months[0]?a+(x.kind==='in'?Number(x.amount):(x.kind==='out'?-Number(x.amount):0)):a;},initSum);
@@ -1215,7 +1215,7 @@ function openTx(id,presetKind,pre){
   var fixo=!!(t&&(t.grp||t.link));
   if(!fixo)html+='<div class="seg">'+
     '<button data-act="kind" data-k="out" class="'+(TF.kind==='out'?'on':'')+'">Despesa</button>'+
-    '<button data-act="kind" data-k="in" class="'+(TF.kind==='in'?'on':'')+'">Receita</button>'+
+    '<button data-act="kind" data-k="in" class="'+(TF.kind==='in'?'on':'')+'">Entrada</button>'+
     '<button data-act="kind" data-k="move" class="'+(TF.kind==='move'?'on':'')+'">Transferir</button>'+
   '</div>';
   html+='<label class="fld"><span id="txAmountL">Valor</span><input id="txAmount" type="text" inputmode="decimal" placeholder="0,00" value="'+esc(amount)+'" autocomplete="off"></label>';
@@ -1463,7 +1463,7 @@ document.addEventListener('click',function(e){
       toast(t?'Lançamento atualizado':'Este lançamento foi excluído no outro celular');
     }else{
       S.txs.push({by:myId(),id:uid(),kind:TF.kind,cat:TF.kind==='move'?'outros':TF.cat,amount:f.amount,date:f.date,desc:f.desc,wallet:f.wallet,to:TF.kind==='move'?f.to:'',cr:Date.now()});
-      toast(TF.kind==='in'?'Receita adicionada ✓':(TF.kind==='move'?'Transferência registrada ✓':'Despesa adicionada ✓'));
+      toast(TF.kind==='in'?'Entrada adicionada ✓':(TF.kind==='move'?'Transferência registrada ✓':'Despesa adicionada ✓'));
     }
     save();closeSheet();render();return;
   }
