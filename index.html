@@ -78,6 +78,12 @@ h2{margin:0;font-size:16.5px;letter-spacing:-.01em}
 .filters::-webkit-scrollbar{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:999px;padding:9px 12px;font-size:12.5px;display:flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap}
+.fct{font-size:26px;font-weight:700;margin:2px 0 10px;font-variant-numeric:tabular-nums}
+.fcl{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:14px;border-top:1px solid rgba(255,255,255,.055)}
+.fcl b{white-space:nowrap}
+.fxopt{display:flex;align-items:center;gap:10px;padding:4px 0 14px;font-size:14px}
+.fxopt input{width:22px;height:22px;flex:none;accent-color:#28d7a5}
+.seg.pay button{padding-left:4px;padding-right:4px}
 .ck{flex:none;width:44px;height:44px;margin:-4px 0 -4px -8px;display:grid;place-items:center;background:transparent;border:0;cursor:pointer;padding:0}
 .ck i{width:26px;height:26px;border-radius:50%;border:2px solid #4a6173;display:grid;place-items:center;font:700 15px/1 system-ui;color:transparent}
 .ck.on i{background:var(--green);border-color:var(--green);color:#03231a}
@@ -534,6 +540,7 @@ function sync(){
     }
     Object.keys(sent).forEach(function(k){if(M.rec[k]&&M.rec[k].u===sent[k])M.rec[k].dirty=0;});
     var changed=applyRemote(j.ch);M.rev=j.rev;M.last=Date.now();SY.err='';persistAll();
+    if(extendFixed()){save();changed=true;}
     if(changed)afterRemote();
   }).catch(function(e){SY.err=errText(e);}).then(function(){
     SY.busy=false;
@@ -742,10 +749,19 @@ function vHome(){
   out+='<div style="margin-bottom:12px">'+monthNav()+'</div>';
   if(storeFail)out+='<div class="banner"><span>Este navegador não está deixando salvar. O que você registrar será perdido ao fechar; faça um backup em Mais.</span></div>';
 
+  if(cur>=mkey(hoje)){
+    var fc=forecast(cur),li=function(a,b,c){return '<div class="fcl"><span>'+a+'</span><b class="'+c+'">'+b+'</b></div>';};
+    out+='<div class="card"><div class="card-h"><h2>Quanto vai sobrar</h2><span class="tag">até o fim de '+MONTHS_FULL[+cur.slice(5)-1]+'</span></div>'+
+      '<div class="fct '+(fc.sobra>=0?'pos':'neg')+'">'+BRL(fc.sobra)+'</div>'+
+      li('Tem hoje',BRL(fc.tem),'')+li('Vai entrar','+ '+BRL(fc.entra),'pos')+
+      li('Falta pagar'+(fc.atras>0?' <span class="neg">(tem conta atrasada)</span>':''),'− '+BRL(fc.falta),'neg')+
+      '<button class="linkbtn" data-tab="bills" style="margin-top:8px">Ver contas</button></div>';
+  }
+
   out+='<div class="stats three">'+
     '<div class="stat"><p>Entradas</p><b class="pos">'+BRL(inc)+'</b></div>'+
     '<div class="stat"><p>Despesas</p><b class="neg">'+BRL(exp)+'</b></div>'+
-    '<div class="stat"><p>Sobra</p><b class="'+(inc-exp>=0?'pos':'neg')+'">'+BRL(inc-exp)+'</b></div>'+
+    '<div class="stat"><p>Entradas − despesas do mês</p><b class="'+(inc-exp>=0?'pos':'neg')+'">'+BRL(inc-exp)+'</b></div>'+
   '</div>';
 
   if(S.demo){out+='<div class="banner"><span>Você está vendo dados de exemplo</span><button data-act="clearDemo">Começar do zero</button></div>';}
@@ -857,14 +873,45 @@ function vTxs(){
 /* ---------------- contas a pagar ----------------
    Conta é a despesa criada nesta aba, a parcelada ou a lançada com data futura.
    pg = dia em que foi paga; pgby = quem marcou. */
-function isBill(t){return t.kind==='out'&&!t.link&&!!(t.cta||t.pg||t.grp||(t.cr&&t.date>iso(new Date(t.cr))));}
+function isBill(t){return t.kind==='out'&&!t.link&&!!(t.cta||t.pg||t.grp||t.fx||(t.cr&&t.date>iso(new Date(t.cr))));}
+/* ---------------- contas fixas ----------------
+   fx = série; fd = dia do vencimento; f1 = a primeira; fe = a série termina nela.
+   Os próximos 12 meses ficam prontos. O id sai da série + mês: os dois celulares criam a mesma
+   conta, sem duplicar. */
+function nextFixed(t){
+  var k=shiftMonth(mkey(t.date),1),p=k.split('-'),last=new Date(+p[0],+p[1],0).getDate(),d=Math.min(t.fd||+t.date.slice(8),last);
+  return {id:'fx-'+t.fx+'-'+k,by:t.by,kind:'out',cat:t.cat,amount:t.amount,date:k+'-'+String(d).padStart(2,'0'),desc:t.desc,wallet:t.wallet,to:'',cr:t.cr,cta:1,fx:t.fx,fd:t.fd};
+}
+function extendFixed(){
+  var lim=shiftMonth(mkey(iso(new Date())),11),ult={},n=0;
+  S.txs.forEach(function(t){if(t.fx&&t.kind==='out'&&(!ult[t.fx]||t.date>ult[t.fx].date))ult[t.fx]=t;});
+  Object.keys(ult).forEach(function(k){
+    var t=ult[k];
+    while(!t.fe&&mkey(t.date)<lim){t=nextFixed(t);S.txs.push(t);n++;}
+  });
+  return n;
+}
+function makeFixed(t){t.fx=uid();t.fd=+t.date.slice(8);t.f1=1;t.cta=1;extendFixed();}
+/* quanto sobra no fim do mês escolhido: o que tem hoje + o que vai entrar − o que falta pagar */
+function forecast(k){
+  var hj=iso(new Date()),o={tem:S.wallets.reduce(function(a,w){return a+(Number(w.init)||0);},0),entra:0,falta:0,atras:0};
+  S.txs.forEach(function(t){
+    var v=Number(t.amount)||0;
+    if(t.kind==='in'){if(t.date<=hj)o.tem+=v;else if(mkey(t.date)<=k)o.entra+=v;}
+    else if(t.kind==='out'){
+      if(t.pg||(t.date<=hj&&!isBill(t)))o.tem-=v;
+      else if(mkey(t.date)<=k){o.falta+=v;if(t.date<hj)o.atras+=v;}
+    }
+  });
+  o.sobra=r2(o.tem+o.entra-o.falta);return o;
+}
 function billRow(t){
   var c=catOf(t.cat),hj=iso(new Date()),who=t.pgby?byName(t.pgby):'';
   var sub=t.pg?'Paga em '+dpt(t.pg)+(who?' por '+who:''):(t.date<hj?'<span class="neg">Venceu em '+dpt(t.date)+'</span>':(t.date===hj?'Vence hoje':'Vence em '+dpt(t.date)));
   if(t.pg)sub=esc(sub);
   var nome=t.desc||c.n;
   return '<div class="bill'+(t.pg?' ok':'')+'"><button class="ck'+(t.pg?' on':'')+'" data-act="payBill" data-id="'+t.id+'" aria-pressed="'+(t.pg?'true':'false')+'" aria-label="'+esc((t.pg?'Paga: ':'Marcar como paga: ')+nome)+'"><i>✓</i></button>'+
-    '<button class="row" data-act="edit" data-id="'+t.id+'"><span class="ri"><b>'+c.e+' '+esc(nome)+(t.grp?'<span class="pill">'+t.part+'/'+t.of+'</span>':'')+'</b><small>'+sub+'</small></span><span class="amt">'+BRL(t.amount)+'</span></button></div>';
+    '<button class="row" data-act="edit" data-id="'+t.id+'"><span class="ri"><b>'+c.e+' '+esc(nome)+(t.grp?'<span class="pill">'+t.part+'/'+t.of+'</span>':'')+(t.fx?'<span class="pill">todo mês</span>':'')+'</b><small>'+sub+'</small></span><span class="amt">'+BRL(t.amount)+'</span></button></div>';
 }
 function vBills(){
   var bills=S.txs.filter(isBill),hj=mkey(iso(new Date())),ord=function(a,b){return a.date<b.date?-1:(a.date>b.date?1:(a.cr||0)-(b.cr||0));};
@@ -882,7 +929,7 @@ function vBills(){
     out+='<div class="card"><p class="hint">Nenhuma conta em '+mLabel(cur)+'.</p>'+(n?'<div class="actions" style="margin-top:12px"><button class="btn sm" data-act="nextMonth">Ver '+n+(n===1?' conta de ':' contas de ')+MONTHS_FULL[+nx.slice(5)-1]+'</button></div>':'')+'</div>';
   }
   out+='<button class="btn full" data-act="newBill">+ Nova conta</button>';
-  out+='<p class="hint" style="margin-top:12px">Toque no círculo quando pagar. Aqui aparecem as contas criadas nesta aba, as parceladas e as despesas lançadas com data futura. Marcar como paga não muda o saldo, porque ele já conta as despesas do mês.</p>';
+  out+='<p class="hint" style="margin-top:12px">Toque no círculo quando pagar. Aqui aparecem as contas criadas nesta aba, as fixas, as parceladas e as despesas lançadas com data futura. Marcar como paga não muda o saldo, porque ele já conta as despesas do mês.</p>';
   return out;
 }
 function vBudget(){
@@ -1261,11 +1308,11 @@ function openTx(id,presetKind,pre){
   html+='<label class="fld"><span id="txAmountL">Valor</span><input id="txAmount" type="text" inputmode="decimal" placeholder="0,00" value="'+esc(amount)+'" autocomplete="off"></label>';
   /* uma vez só ou parcelado: vale para qualquer carteira */
   var editInst=!!(t&&t.grp);
-  TF.inst=editInst;TF.parc=!!(pre&&pre.parts>1);
+  TF.inst=editInst;TF.parc=!!(pre&&pre.parts>1);TF.fix=false;
   html+='<div class="fld" id="txParcWrap" hidden><span>Pagamento</span>'+
     (editInst
       ? '<div class="pnote">Esta é a parcela '+t.part+' de '+t.of+' da compra \u201c'+esc(t.desc||'')+'\u201d. Alterar aqui muda só esta parcela.</div>'
-      : '<div class="seg two"><button type="button" data-act="payMode" data-m="1">Uma vez só</button><button type="button" data-act="payMode" data-m="n">Parcelado</button></div>'+
+      : '<div class="seg pay"><button type="button" data-act="payMode" data-m="1">Uma vez só</button><button type="button" data-act="payMode" data-m="n">Parcelado</button><button type="button" data-act="payMode" data-m="f">Todo mês</button></div>'+
         '<div id="txParcBox" hidden><div class="quick" id="txQuickParc">'+[2,3,4,5,6,8,10,12].map(function(n){return '<button type="button" data-act="quickParc" data-n="'+n+'">'+n+'x</button>';}).join('')+'</div>'+
         '<input id="txParc" type="number" inputmode="numeric" min="2" max="48" step="1" aria-label="Número de parcelas" value="'+(TF.parc?pre.parts:2)+'"></div>')+
     '<p class="hint" id="txParcHint" style="margin-top:8px"></p></div>';
@@ -1274,7 +1321,10 @@ function openTx(id,presetKind,pre){
   html+='<label class="fld"><span>'+(TF.bill?'Vencimento':'Data')+'</span><input id="txDate" type="date" value="'+date+'"></label>';
   html+='<label class="fld"><span>'+(TF.kind==='move'?'De qual carteira':'Carteira / conta')+'</span><select id="txWallet">'+walletOptions(t?t.wallet:defW)+'</select></label>';
   html+='<label class="fld" id="txToWrap" '+(TF.kind==='move'?'':'hidden')+'><span>Para qual carteira</span><select id="txTo">'+walletOptions(t&&t.to?t.to:(S.wallets[1]?S.wallets[1].id:defW))+'</select></label>';
+  if(t&&t.fx)html+='<label class="fxopt"><input type="checkbox" id="txNext" checked>Mudar também nos próximos meses</label>';
+  else if(t&&t.kind==='out'&&!t.grp&&!t.link)html+='<label class="fxopt"><input type="checkbox" id="txRep">Repetir todo mês (conta fixa)</label>';
   html+='<div class="actions"><button class="btn ghost" data-act="close">Cancelar</button><button class="btn" data-act="saveTx">Salvar</button></div>';
+  if(t&&t.fx)html+='<button class="btn danger full" data-act="stopFixed" style="margin-top:10px">Parar de repetir (exclui esta e as próximas)</button>';
   if(t)html+='<button class="btn danger full" data-act="delTx" style="margin-top:10px">Excluir lançamento</button>';
   if(editInst)html+='<button class="btn danger full" data-act="delPurch" data-grp="'+t.grp+'" style="margin-top:8px">Excluir a compra toda ('+t.of+' parcelas)</button>';
   openSheet(html);
@@ -1290,6 +1340,7 @@ function updateParcHint(){
   var amtEl=document.getElementById('txAmount'),dateEl=document.getElementById('txDate');
   var n=TF&&TF.parc?Math.max(1,Math.min(48,parseInt(parcEl.value,10)||1)):1;
   var amt=parseMoney(amtEl?amtEl.value:0);
+  if(TF&&TF.fix){el.textContent='Repete todo mês, no dia '+(+((dateEl&&dateEl.value)||iso(new Date())).slice(8))+'. Aparece em Contas até você parar.';return;}
   if(!(TF&&TF.parc)){el.textContent='Entra inteira em '+MONTHS_FULL[dateObj(dateEl&&dateEl.value?dateEl.value:iso(new Date())).getMonth()]+'.';return;}
   if(n<2){el.textContent='Escolha de 2 a 48 parcelas.';return;}
   if(!(amt>0)){el.textContent=n+' parcelas. Digite o valor de cada uma para ver o total.';return;}
@@ -1304,7 +1355,7 @@ function syncTxForm(){
   if(pWrap)pWrap.hidden=!(k==='out'&&TF&&(TF.inst||!TF.id));
   var pBox=document.getElementById('txParcBox');if(pBox)pBox.hidden=!TF.parc;
   var vL=document.getElementById('txAmountL');if(vL)vL.textContent=(k==='out'&&TF.parc)?'Valor de cada parcela':'Valor';
-  Array.prototype.forEach.call(document.querySelectorAll('[data-act="payMode"]'),function(b){b.className=((b.dataset.m==='n')===TF.parc)?'on':'';});
+  Array.prototype.forEach.call(document.querySelectorAll('[data-act="payMode"]'),function(b){b.className=(b.dataset.m===(TF.parc?'n':(TF.fix?'f':'1')))?'on':'';});
   updateParcHint();
   var inp=document.getElementById('txParc');
   var curN=inp?(parseInt(inp.value,10)||1):1;
@@ -1473,7 +1524,7 @@ document.addEventListener('click',function(e){
     Array.prototype.forEach.call(sheet.querySelectorAll('[data-act="kind"]'),function(b){b.className=(b.dataset.k===k)?'on':'';});
     return;
   }
-  if(a==='payMode'){TF.parc=el.dataset.m==='n';syncTxForm();return;}
+  if(a==='payMode'){TF.parc=el.dataset.m==='n';TF.fix=el.dataset.m==='f';syncTxForm();return;}
   if(a==='quickParc'){
     var qi=document.getElementById('txParc');if(!qi)return;
     qi.value=el.dataset.n;syncTxForm();return;
@@ -1507,14 +1558,34 @@ document.addEventListener('click',function(e){
     }
     if(TF.id){
       var t=S.txs.filter(function(x){return x.id===TF.id;})[0];
-      if(t){if(t.link)applyLink(t,-1);delete t.ex;Object.assign(t,{kind:TF.kind,cat:TF.kind==='move'?'outros':TF.cat,amount:f.amount,date:f.date,desc:f.desc,wallet:f.wallet,to:TF.kind==='move'?f.to:''});if(t.link)applyLink(t,1);}
+      var chN=document.getElementById('txNext'),chR=document.getElementById('txRep');
+      if(t&&t.fx&&TF.kind==='out'){
+        var od=t.date;t.fd=+f.date.slice(8);
+        if(chN&&chN.checked)S.txs.forEach(function(x){
+          if(x.fx!==t.fx||x.id===t.id||x.date<=od||x.pg)return;
+          var p=mkey(x.date).split('-'),last=new Date(+p[0],+p[1],0).getDate();
+          Object.assign(x,{cat:TF.cat,amount:f.amount,desc:f.desc,wallet:f.wallet,fd:t.fd,date:mkey(x.date)+'-'+String(Math.min(t.fd,last)).padStart(2,'0')});
+        });
+      }
+      if(t){if(t.link)applyLink(t,-1);delete t.ex;Object.assign(t,{kind:TF.kind,cat:TF.kind==='move'?'outros':TF.cat,amount:f.amount,date:f.date,desc:f.desc,wallet:f.wallet,to:TF.kind==='move'?f.to:''});if(t.link)applyLink(t,1);if(chR&&chR.checked&&TF.kind==='out')makeFixed(t);}
       toast(t?'Lançamento atualizado':'Este lançamento foi excluído no outro celular');
     }else{
       S.txs.push({by:myId(),id:uid(),kind:TF.kind,cat:TF.kind==='move'?'outros':TF.cat,amount:f.amount,date:f.date,desc:f.desc,wallet:f.wallet,to:TF.kind==='move'?f.to:'',cr:Date.now()});
       if(TF.bill)S.txs[S.txs.length-1].cta=1;
+      if(TF.fix&&TF.kind==='out')makeFixed(S.txs[S.txs.length-1]);
       toast(TF.kind==='in'?'Entrada adicionada ✓':(TF.kind==='move'?'Transferência registrada ✓':'Despesa adicionada ✓'));
     }
     save();closeSheet();render();return;
+  }
+  if(a==='stopFixed'){
+    var sf=S.txs.filter(function(x){return x.id===TF.id;})[0];if(!sf)return;
+    ask('Excluir esta conta e as próximas? As de meses anteriores e as já pagas continuam.','Parar de repetir',function(){
+      var s0=S.txs.filter(function(x){return x.id===sf.id;})[0]||sf;
+      S.txs=S.txs.filter(function(x){return x.fx!==s0.fx||x.date<s0.date||x.pg;});
+      var u=null;S.txs.forEach(function(x){if(x.fx===s0.fx&&(!u||x.date>u.date))u=x;});if(u)u.fe=1;
+      save();closeSheet();render();toast('Conta fixa encerrada');
+    });
+    return;
   }
   if(a==='delTx'){
     var delId=TF.id;
@@ -1720,6 +1791,7 @@ var CL=(function(){
     txs:function(t){
       if(!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(t.date)||!(Number(t.amount)>0)||['in','out','move'].indexOf(t.kind)<0)return null;
       var o={id:id(t.id)||uid(),by:id(t.by),kind:t.kind,cat:CAT[t.cat]?t.cat:(t.kind==='in'?'in_outros':'outros'),amount:r2(t.amount),date:t.date,desc:str(t.desc),wallet:id(t.wallet),to:id(t.to),cr:Number(t.cr)||0};
+      if(t.kind==='out'&&id(t.fx)){o.fx=id(t.fx);o.fd=Math.max(1,Math.min(31,parseInt(t.fd,10)||1));if(t.f1)o.f1=1;if(t.fe)o.fe=1;}
       if(t.kind==='out'){if(t.cta)o.cta=1;if(/^\d{4}-\d\d-\d\d$/.test(t.pg)){o.pg=t.pg;o.pgby=id(t.pgby);}}
       if(t.grp){o.grp=id(t.grp);o.part=parseInt(t.part,10)||1;o.of=parseInt(t.of,10)||1;}
       if(t.link&&t.link.g)o.link={g:id(t.link.g)};else if(t.link&&t.link.d){o.link={d:id(t.link.d)};if(parseInt(t.link.n,10)>0)o.link.n=parseInt(t.link.n,10);}
@@ -2021,6 +2093,7 @@ if(/^https?:$/.test(location.protocol)){
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});
 
 /* ---------------- boot ---------------- */
+if(!M.url&&extendFixed())save(); /* com sincronização, os meses novos entram depois de baixar o que mudou */
 sync();
 if(M.url&&pushOn())pushSub(false).catch(function(){}); /* renova o registro deste celular */
 if(!REG.profiles.length){showLogin('new');}
